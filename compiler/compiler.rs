@@ -1,4 +1,4 @@
-use object::builtins::BuiltIns;
+use object::builtins::BUILT_INS;
 use std::fmt;
 use std::rc::Rc;
 
@@ -90,7 +90,7 @@ impl Compiler {
         let main_scope = CompilationScope::default();
 
         let symbol_table = SymbolTable::new();
-        for (key, value) in BuiltIns.iter().enumerate() {
+        for (key, value) in BUILT_INS.iter().enumerate() {
             symbol_table.define_builtin(key, value.0);
         }
 
@@ -106,7 +106,7 @@ impl Compiler {
         let mut compiler = Self::new();
         compiler.constants = constants;
         compiler.symbol_table = symbol_table;
-        for (key, value) in BuiltIns.iter().enumerate() {
+        for (key, value) in BUILT_INS.iter().enumerate() {
             compiler.symbol_table.define_builtin(key, value.0);
         }
         compiler

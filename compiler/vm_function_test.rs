@@ -159,10 +159,6 @@ mod tests {
                 input: "len(\"hello world\");",
                 expected: Object::Integer(11),
             },
-            // VmTestCase {
-            //     input: "len(1);",
-            //     expected: Object::Error("argument to `len` not supported, got INTEGER".to_string()),
-            // },
             VmTestCase {
                 input: "len(\"one\", \"two\");",
                 expected: Object::Error("builtin len expected 1 argument, got 2".to_string()),
@@ -183,10 +179,6 @@ mod tests {
                 input: "first([]);",
                 expected: Object::Null,
             },
-            // VmTestCase {
-            //     input: "first(1);",
-            //     expected: Object::Error("argument to `first` must be ARRAY, got INTEGER".to_string()),
-            // },
             VmTestCase {
                 input: "last([1, 2, 3]);",
                 expected: Object::Integer(3),

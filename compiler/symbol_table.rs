@@ -139,7 +139,6 @@ impl SymbolTable {
         symbol
     }
 
-    // Accessor methods
     pub fn num_definitions(&self) -> usize {
         self.num_definitions.get()
     }
