@@ -32,41 +32,37 @@ pub enum TokenKind {
     ILLEGAL,
     EOF,
 
-    // Identifiers + literals
     IDENTIFIER { name: String },
     INT(i64),
     STRING(String),
 
-    // Operators
-    ASSIGN,   // =
-    PLUS,     // +
-    MINUS,    // -
-    BANG,     // !
-    ASTERISK, // *
-    SLASH,    // /
+    ASSIGN,
+    PLUS,
+    MINUS,
+    BANG,
+    ASTERISK,
+    SLASH,
 
-    LT,      // <
-    GT,      // >
-    LTE,     // <=
-    GTE,     // >=
-    PERCENT, // %
+    LT,
+    GT,
+    LTE,
+    GTE,
+    PERCENT,
 
-    EQ,    // ==
-    NotEq, // !=
+    EQ,
+    NotEq,
 
-    // delimiters
     COMMA,
     SEMICOLON,
     COLON,
 
     LPAREN,
     RPAREN,
-    LBRACE,   // {
-    RBRACE,   // }
-    LBRACKET, // [
-    RBRACKET, // ]
+    LBRACE,
+    RBRACE,
+    LBRACKET,
+    RBRACKET,
 
-    // keywords
     FUNCTION,
     LET,
     TRUE,

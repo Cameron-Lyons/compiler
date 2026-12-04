@@ -218,13 +218,6 @@ mod tests {
             ("push([], 1)", "[1]"),
         ];
         apply_test(&test_case);
-        // let illegal_cases = [
-        //     "len(1)",
-        //     r#"len("one", "two")"#,
-        //     "first(1)",
-        //     "last(1)",
-        //     "push(1, 1)"
-        // ];
     }
 
     #[test]

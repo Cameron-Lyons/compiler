@@ -60,7 +60,7 @@ pub enum Statement {
 #[derive(Clone, Debug, Eq, Serialize, Deserialize, Hash, PartialEq)]
 #[serde(tag = "type")]
 pub struct Let {
-    pub identifier: Token, // rust can't do precise type with enum
+    pub identifier: Token,
     pub expr: Expression,
     pub span: Span,
 }
@@ -110,7 +110,7 @@ impl fmt::Display for BlockStatement {
 #[serde(untagged)]
 pub enum Expression {
     IDENTIFIER(IDENTIFIER),
-    LITERAL(Literal), // need to flatten
+    LITERAL(Literal),
     PREFIX(UnaryExpression),
     INFIX(BinaryExpression),
     IF(IF),
@@ -176,7 +176,6 @@ pub struct FunctionDeclaration {
     pub name: String,
 }
 
-// function can be Identifier or FunctionLiteral (think iife)
 #[derive(Clone, Debug, Serialize, Deserialize, Eq, Hash, PartialEq)]
 #[serde(tag = "type")]
 pub struct FunctionCall {

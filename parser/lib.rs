@@ -223,7 +223,6 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_prefix_expression(&mut self) -> Result<Expression, ParseError> {
-        // this is prefix fn map :)
         match &self.current_token.kind {
             TokenKind::IDENTIFIER { name } => Ok(Expression::IDENTIFIER(IDENTIFIER {
                 name: name.clone(),

@@ -217,7 +217,7 @@ pub fn read_operands(
                 operands.push(bytes[bytes_read] as usize);
                 bytes_read += 1;
             }
-            0 => operands.push(0), // For 0-width operands
+            0 => operands.push(0),
             w => return Err(OpCodeError::UnsupportedOperandWidth(w)),
         }
     }

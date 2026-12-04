@@ -299,6 +299,6 @@ fn eval_literal(literal: &Literal, env: &Env) -> Result<Rc<Object>, EvalError> {
             }
 
             Ok(Rc::new(Object::Hash(hash_map)))
-        } // l => return Err(format!("unknown literal: {}", *l))
+        }
     }
 }

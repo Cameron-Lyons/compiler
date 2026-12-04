@@ -3,13 +3,13 @@ use lexer::token::TokenKind;
 #[derive(Debug, Copy, Clone, PartialEq, PartialOrd)]
 pub enum Precedence {
     Lowest,
-    Equals,      // ==
-    LessGreater, // > or <
-    Sum,         // + or =
-    Product,     // * or /
-    Prefix,      // -X or !X
-    Call,        // myFunction(x)
-    Index,       // array[index]
+    Equals,
+    LessGreater,
+    Sum,
+    Product,
+    Prefix,
+    Call,
+    Index,
 }
 
 pub fn get_token_precedence(token: &TokenKind) -> Precedence {
