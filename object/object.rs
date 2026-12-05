@@ -15,7 +15,7 @@ pub mod environment;
 
 pub type BuiltinFunc = fn(Vec<Rc<Object>>) -> Rc<Object>;
 
-/// Immutable key type for hash maps. Only hashable variants to satisfy clippy::mutable_key_type.
+/// Immutable key type for hash maps. It holds only the hashable variants, which satisfies clippy::mutable_key_type.
 #[derive(Debug, Clone, Eq, PartialEq, Hash)]
 pub enum HashKey {
     Integer(i64),

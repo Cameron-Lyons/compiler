@@ -1,6 +1,6 @@
 [package]
 name = "monkey-object"
-description = "a object system for monkey lang"
+description = "an object system for monkey lang"
 edition = '2024'
 
 [lib]
