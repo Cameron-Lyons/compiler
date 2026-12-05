@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::fmt;
 use std::rc::Rc;
 
-use object::builtins::BuiltIns;
+use object::builtins::BUILT_INS;
 
 use object::{Closure, HashKey, Object};
 
@@ -357,7 +357,7 @@ impl VM {
                 Opcode::OpGetBuiltin => {
                     let built_index = self.read_u8_operand(1) as usize;
                     self.current_frame().ip += 1;
-                    let definition = BuiltIns
+                    let definition = BUILT_INS
                         .get(built_index)
                         .ok_or(VMError::UnknownBuiltinIndex(built_index))?
                         .1;

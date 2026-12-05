@@ -193,7 +193,7 @@ fn eval_expressions(exprs: &Vec<Expression>, env: &Env) -> Result<Vec<Rc<Object>
 fn eval_identifier(identifier: &str, env: &Env) -> Result<Rc<Object>, EvalError> {
     match env.borrow().get(identifier) {
         Some(obj) => Ok(obj.clone()),
-        None => match BuiltIns.iter().find(|&&b| b.0 == identifier) {
+        None => match BUILT_INS.iter().find(|&&b| b.0 == identifier) {
             Some(obj) => Ok(Rc::new(Object::Builtin(obj.1))),
             None => Err(EvalError::UnknownIdentifier(identifier.to_string())),
         },

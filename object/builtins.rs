@@ -2,8 +2,7 @@ use crate::{BuiltinFunc, Object};
 use std::rc::Rc;
 use std::sync::LazyLock;
 
-#[allow(non_upper_case_globals)]
-pub static BuiltIns: LazyLock<Vec<(&'static str, BuiltinFunc)>> = LazyLock::new(|| {
+pub static BUILT_INS: LazyLock<Vec<(&'static str, BuiltinFunc)>> = LazyLock::new(|| {
     vec![
         ("len", len),
         ("puts", puts),
