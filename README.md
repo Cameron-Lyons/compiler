@@ -33,7 +33,7 @@ The runtime holds objects in Rust's reference-counted `Rc` pointers, so there is
 ## Quick start
 
 ### Prerequisites
-- Rust 1.70+ and Cargo
+- Rust 1.100.1 and Cargo (pinned in `rust-toolchain.toml`; rustup installs it automatically). The code needs at least Rust 1.88 for edition 2024 and let chains.
 - macOS, Linux, or Windows
 
 ### Installation
