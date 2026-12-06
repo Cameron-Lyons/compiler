@@ -4,27 +4,9 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+  # One cargo entry covers the workspace root (lockfile + workspace.dependencies).
+  # Per-crate directories duplicated the same bumps and left member Cargo.toml pins stale.
   - package-ecosystem: "cargo"
     directory: "/"
-    schedule:
-      interval: "weekly"
-  - package-ecosystem: "cargo"
-    directory: "/compiler"
-    schedule:
-      interval: "weekly"
-  - package-ecosystem: "cargo"
-    directory: "/interpreter"
-    schedule:
-      interval: "weekly"
-  - package-ecosystem: "cargo"
-    directory: "/lexer"
-    schedule:
-      interval: "weekly"
-  - package-ecosystem: "cargo"
-    directory: "/object"
-    schedule:
-      interval: "weekly"
-  - package-ecosystem: "cargo"
-    directory: "/parser"
     schedule:
       interval: "weekly"

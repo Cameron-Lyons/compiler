@@ -11,4 +11,4 @@ path= "object.rs"
 monkey-parser = { path = "../parser"}
 
 [dev-dependencies]
-insta = "1.46.3"
+insta = { workspace = true }
