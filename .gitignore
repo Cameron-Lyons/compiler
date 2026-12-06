@@ -1,1 +1,4 @@
 /target
+# insta writes pending snapshots as *.snap.new; never commit them.
+# Rename/accept with `cargo insta accept` (or review) so only final *.snap files land.
+**/*.snap.new
