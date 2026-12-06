@@ -7,3 +7,11 @@ members = [
   "interpreter",
   "compiler",
 ]
+
+# Single source of truth for versions shared across crates.
+# Dependabot bumps these (and Cargo.lock); member manifests must use `workspace = true`.
+[workspace.dependencies]
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+insta = "1.49.0"
+strum = { version = "0.28.0", features = ["derive"] }
