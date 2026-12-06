@@ -1,0 +1,6 @@
+# Pin the toolchain so local builds and CI agree.
+# MSRV for the code itself is 1.88 (edition 2024 + let chains).
+# This pin tracks the stable that currently passes fmt/clippy/-D warnings.
+[toolchain]
+channel = "1.100.1"
+components = ["clippy", "rustfmt"]
