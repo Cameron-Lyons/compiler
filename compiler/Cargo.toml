@@ -13,6 +13,5 @@ path = "main.rs"
 
 [dependencies]
 strum = { workspace = true }
-strum_macros = "0.28.0"
 monkey-parser = { path = "../parser"}
 monkey-object = { path = "../object"}

@@ -107,7 +107,6 @@ dependencies = [
  "monkey-object",
  "monkey-parser",
  "strum",
- "strum_macros",
 ]
 
 [[package]]
