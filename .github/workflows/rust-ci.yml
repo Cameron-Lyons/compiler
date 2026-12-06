@@ -16,18 +16,8 @@ env:
 
 jobs:
   rust:
-    name: Rust checks (${{ matrix.manifest }})
+    name: fmt, clippy, test
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        manifest:
-          - Cargo.toml
-          - compiler/Cargo.toml
-          - interpreter/Cargo.toml
-          - lexer/Cargo.toml
-          - object/Cargo.toml
-          - parser/Cargo.toml
 
     steps:
       - name: Checkout
@@ -35,25 +25,40 @@ jobs:
 
       - name: Install Rust toolchain
         run: |
-          rustup toolchain install stable --profile minimal --component clippy --component rustfmt
-          rustup default stable
-
-      - name: Prepare Cargo manifest path
-        run: |
-          manifest="${{ matrix.manifest }}"
-          dir="$(dirname "$manifest")"
-          base="$(basename "$manifest")"
-          if [ "$base" != "Cargo.toml" ]; then
-            ln -sf "$base" "$dir/Cargo.toml"
-            manifest="$dir/Cargo.toml"
+          # Prefer rust-toolchain.toml when present (rustup show installs it).
+          # Fall back to stable so this workflow works before the pin lands.
+          if [ -f rust-toolchain.toml ]; then
+            rustup show
+          else
+            rustup toolchain install stable --profile minimal --component clippy --component rustfmt
+            rustup default stable
           fi
-          echo "CARGO_MANIFEST_PATH=$manifest" >> "$GITHUB_ENV"
+          rustup component add clippy rustfmt
 
       - name: Check formatting
-        run: cargo fmt --all --manifest-path "$CARGO_MANIFEST_PATH" -- --check
+        run: cargo fmt --all -- --check
 
       - name: Build with warnings denied
-        run: cargo build --manifest-path "$CARGO_MANIFEST_PATH" --all-targets --all-features
+        run: cargo build --workspace --all-targets --all-features
 
       - name: Run clippy with warnings denied
-        run: cargo clippy --manifest-path "$CARGO_MANIFEST_PATH" --all-targets --all-features -- -D warnings
+        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+
+      - name: Run tests with warnings denied
+        run: cargo test --workspace --all-targets --all-features
+
+      - name: Garden checks
+        run: |
+          # Optional scripts from gardening PRs (*.snap.new, workspace deps, etc.).
+          # Missing scripts are fine so this workflow does not depend on those PRs.
+          shopt -s nullglob
+          scripts=(scripts/check-*.sh)
+          if ((${#scripts[@]} == 0)); then
+            echo "no scripts/check-*.sh present yet"
+            exit 0
+          fi
+          for s in "${scripts[@]}"; do
+            echo "::group::${s}"
+            bash "$s"
+            echo "::endgroup::"
+          done
