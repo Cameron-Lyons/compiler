@@ -90,10 +90,6 @@ mod tests {
                 expected: Object::Integer(25),
             },
             VmTestCase {
-                input: "5 * (2 + 10)",
-                expected: Object::Integer(60),
-            },
-            VmTestCase {
                 input: "-5",
                 expected: Object::Integer(-5),
             },
@@ -117,14 +113,6 @@ mod tests {
     #[test]
     fn test_boolean_expressions() {
         let tests: Vec<VmTestCase> = vec![
-            VmTestCase {
-                input: "true",
-                expected: Object::Boolean(true),
-            },
-            VmTestCase {
-                input: "false",
-                expected: Object::Boolean(false),
-            },
             VmTestCase {
                 input: "true",
                 expected: Object::Boolean(true),

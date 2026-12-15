@@ -130,7 +130,6 @@ dependencies = [
 name = "monkey-object"
 version = "0.0.0"
 dependencies = [
- "insta",
  "monkey-parser",
 ]
 

@@ -129,8 +129,8 @@ impl<'a> Parser<'a> {
         self.next_token();
 
         let name = self.current_token.clone();
-        let ident_name_str = match &self.current_token.kind {
-            TokenKind::IDENTIFIER { name } => Some(name.clone()),
+        let ident_name = match &self.current_token.kind {
+            TokenKind::IDENTIFIER { name } => name.clone(),
             _ => {
                 return Err(ParseError::ExpectedIdentifier {
                     got: self.current_token.clone(),
@@ -142,7 +142,7 @@ impl<'a> Parser<'a> {
         self.next_token();
 
         let mut value = self.parse_expression(Precedence::Lowest)?.0;
-        if let (Some(ident_name), Expression::FUNCTION(f)) = (ident_name_str, &mut value) {
+        if let Expression::FUNCTION(f) = &mut value {
             f.name = ident_name;
         }
 
@@ -226,20 +226,20 @@ impl<'a> Parser<'a> {
         match &self.current_token.kind {
             TokenKind::IDENTIFIER { name } => Ok(Expression::IDENTIFIER(IDENTIFIER {
                 name: name.clone(),
-                span: self.current_token.clone().span,
+                span: self.current_token.span.clone(),
             })),
             TokenKind::INT(i) => Ok(Expression::LITERAL(Literal::Integer(Integer {
                 raw: *i,
-                span: self.current_token.clone().span,
+                span: self.current_token.span.clone(),
             }))),
             TokenKind::STRING(s) => Ok(Expression::LITERAL(Literal::String(StringType {
                 raw: s.to_string(),
-                span: self.current_token.clone().span,
+                span: self.current_token.span.clone(),
             }))),
             b @ TokenKind::TRUE | b @ TokenKind::FALSE => {
                 Ok(Expression::LITERAL(Literal::Boolean(Boolean {
                     raw: *b == TokenKind::TRUE,
-                    span: self.current_token.clone().span,
+                    span: self.current_token.span.clone(),
                 })))
             }
             TokenKind::BANG | TokenKind::MINUS => {
@@ -424,22 +424,7 @@ impl<'a> Parser<'a> {
             return Ok(params);
         }
 
-        self.next_token();
-
-        match &self.current_token.kind {
-            TokenKind::IDENTIFIER { name } => params.push(IDENTIFIER {
-                name: name.clone(),
-                span: self.current_token.span.clone(),
-            }),
-            _ => {
-                return Err(ParseError::InvalidFunctionParameter {
-                    got: self.current_token.clone(),
-                });
-            }
-        }
-
-        while self.peek_token_is(&TokenKind::COMMA) {
-            self.next_token();
+        loop {
             self.next_token();
             match &self.current_token.kind {
                 TokenKind::IDENTIFIER { name } => params.push(IDENTIFIER {
@@ -452,6 +437,11 @@ impl<'a> Parser<'a> {
                     });
                 }
             }
+
+            if !self.peek_token_is(&TokenKind::COMMA) {
+                break;
+            }
+            self.next_token();
         }
 
         self.expect_peek(&TokenKind::RPAREN)?;
@@ -563,7 +553,13 @@ pub fn parse_ast_json_string(input: &str) -> Result<String, ParseErrors> {
 fn expression_start(expr: &Expression) -> usize {
     match expr {
         Expression::IDENTIFIER(identifier) => identifier.span.start,
-        Expression::LITERAL(literal) => literal_start(literal),
+        Expression::LITERAL(literal) => match literal {
+            Literal::Integer(integer) => integer.span.start,
+            Literal::Boolean(boolean) => boolean.span.start,
+            Literal::String(string) => string.span.start,
+            Literal::Array(array) => array.span.start,
+            Literal::Hash(hash) => hash.span.start,
+        },
         Expression::PREFIX(prefix) => prefix.span.start,
         Expression::INFIX(infix) => infix.span.start,
         Expression::IF(if_expr) => if_expr.span.start,
@@ -571,15 +567,5 @@ fn expression_start(expr: &Expression) -> usize {
         Expression::FUNCTION(function) => function.span.start,
         Expression::FunctionCall(call) => call.span.start,
         Expression::Index(index) => index.span.start,
-    }
-}
-
-fn literal_start(literal: &Literal) -> usize {
-    match literal {
-        Literal::Integer(integer) => integer.span.start,
-        Literal::Boolean(boolean) => boolean.span.start,
-        Literal::String(string) => string.span.start,
-        Literal::Array(array) => array.span.start,
-        Literal::Hash(hash) => hash.span.start,
     }
 }

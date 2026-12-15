@@ -106,56 +106,52 @@ static DEFINITIONS: OnceLock<HashMap<Opcode, OpcodeDefinition>> = OnceLock::new(
 
 pub fn definitions() -> &'static HashMap<Opcode, OpcodeDefinition> {
     DEFINITIONS.get_or_init(|| {
-        let mut m = HashMap::new();
-        insert_def(&mut m, Opcode::OpConst, "OpConst", &[2]);
-        insert_def(&mut m, Opcode::OpAdd, "OpAdd", &[]);
-        insert_def(&mut m, Opcode::OpPop, "OpPop", &[]);
-        insert_def(&mut m, Opcode::OpSub, "OpSub", &[]);
-        insert_def(&mut m, Opcode::OpMul, "OpMul", &[]);
-        insert_def(&mut m, Opcode::OpDiv, "OpDiv", &[]);
-        insert_def(&mut m, Opcode::OpTrue, "OpTrue", &[]);
-        insert_def(&mut m, Opcode::OpFalse, "OpFalse", &[]);
-        insert_def(&mut m, Opcode::OpEqual, "OpEqual", &[]);
-        insert_def(&mut m, Opcode::OpNotEqual, "OpNotEqual", &[]);
-        insert_def(&mut m, Opcode::OpGreaterThan, "OpGreaterThan", &[]);
-        insert_def(&mut m, Opcode::OpMinus, "OpMinus", &[]);
-        insert_def(&mut m, Opcode::OpBang, "OpBang", &[]);
-        insert_def(&mut m, Opcode::OpJumpNotTruthy, "OpJumpNotTruthy", &[2]);
-        insert_def(&mut m, Opcode::OpJump, "OpJump", &[2]);
-        insert_def(&mut m, Opcode::OpNull, "OpNull", &[]);
-        insert_def(&mut m, Opcode::OpGetGlobal, "OpGetGlobal", &[2]);
-        insert_def(&mut m, Opcode::OpSetGlobal, "OpSetGlobal", &[2]);
-        insert_def(&mut m, Opcode::OpArray, "OpArray", &[2]);
-        insert_def(&mut m, Opcode::OpHash, "OpHash", &[2]);
-        insert_def(&mut m, Opcode::OpIndex, "OpIndex", &[]);
-        insert_def(&mut m, Opcode::OpCall, "OpCall", &[1]);
-        insert_def(&mut m, Opcode::OpReturn, "OpReturn", &[]);
-        insert_def(&mut m, Opcode::OpReturnValue, "OpReturnValue", &[]);
-        insert_def(&mut m, Opcode::OpGetLocal, "OpGetLocal", &[1]);
-        insert_def(&mut m, Opcode::OpSetLocal, "OpSetLocal", &[1]);
-        insert_def(&mut m, Opcode::OpGetBuiltin, "OpGetBuiltin", &[1]);
-        insert_def(&mut m, Opcode::OpClosure, "OpClosure", &[2, 1]);
-        insert_def(&mut m, Opcode::OpGetFree, "OpGetFree", &[1]);
-        insert_def(&mut m, Opcode::OpCurrentClosure, "OpCurrentClosure", &[]);
-        insert_def(&mut m, Opcode::OpModulo, "OpModulo", &[]);
-        insert_def(&mut m, Opcode::OpTailCall, "OpTailCall", &[1]);
-        m
+        const DEFS: &[(Opcode, &str, &[usize])] = &[
+            (Opcode::OpConst, "OpConst", &[2]),
+            (Opcode::OpAdd, "OpAdd", &[]),
+            (Opcode::OpPop, "OpPop", &[]),
+            (Opcode::OpSub, "OpSub", &[]),
+            (Opcode::OpMul, "OpMul", &[]),
+            (Opcode::OpDiv, "OpDiv", &[]),
+            (Opcode::OpTrue, "OpTrue", &[]),
+            (Opcode::OpFalse, "OpFalse", &[]),
+            (Opcode::OpEqual, "OpEqual", &[]),
+            (Opcode::OpNotEqual, "OpNotEqual", &[]),
+            (Opcode::OpGreaterThan, "OpGreaterThan", &[]),
+            (Opcode::OpMinus, "OpMinus", &[]),
+            (Opcode::OpBang, "OpBang", &[]),
+            (Opcode::OpJumpNotTruthy, "OpJumpNotTruthy", &[2]),
+            (Opcode::OpJump, "OpJump", &[2]),
+            (Opcode::OpNull, "OpNull", &[]),
+            (Opcode::OpGetGlobal, "OpGetGlobal", &[2]),
+            (Opcode::OpSetGlobal, "OpSetGlobal", &[2]),
+            (Opcode::OpArray, "OpArray", &[2]),
+            (Opcode::OpHash, "OpHash", &[2]),
+            (Opcode::OpIndex, "OpIndex", &[]),
+            (Opcode::OpCall, "OpCall", &[1]),
+            (Opcode::OpReturn, "OpReturn", &[]),
+            (Opcode::OpReturnValue, "OpReturnValue", &[]),
+            (Opcode::OpGetLocal, "OpGetLocal", &[1]),
+            (Opcode::OpSetLocal, "OpSetLocal", &[1]),
+            (Opcode::OpGetBuiltin, "OpGetBuiltin", &[1]),
+            (Opcode::OpClosure, "OpClosure", &[2, 1]),
+            (Opcode::OpGetFree, "OpGetFree", &[1]),
+            (Opcode::OpCurrentClosure, "OpCurrentClosure", &[]),
+            (Opcode::OpModulo, "OpModulo", &[]),
+            (Opcode::OpTailCall, "OpTailCall", &[1]),
+        ];
+        DEFS.iter()
+            .map(|&(op, name, operand_widths)| {
+                (
+                    op,
+                    OpcodeDefinition {
+                        name,
+                        operand_widths,
+                    },
+                )
+            })
+            .collect()
     })
-}
-
-fn insert_def(
-    map: &mut HashMap<Opcode, OpcodeDefinition>,
-    op: Opcode,
-    name: &'static str,
-    widths: &'static [usize],
-) {
-    map.insert(
-        op,
-        OpcodeDefinition {
-            name,
-            operand_widths: widths,
-        },
-    );
 }
 
 pub fn make(op: Opcode, operands: &[usize]) -> Result<Instructions, OpCodeError> {
@@ -324,10 +320,8 @@ pub fn concat_instructions(instructions: Vec<Instructions>) -> Instructions {
 }
 
 fn cast_u8_to_opcode_at(byte: u8, position: usize) -> Result<Opcode, OpCodeError> {
-    Opcode::iter()
-        .nth(byte as usize)
-        .ok_or(OpCodeError::InvalidOpcodeByte {
-            byte,
-            position: Some(position),
-        })
+    Opcode::try_from(byte).map_err(|_| OpCodeError::InvalidOpcodeByte {
+        byte,
+        position: Some(position),
+    })
 }

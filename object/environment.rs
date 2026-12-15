@@ -20,16 +20,10 @@ impl Environment {
     }
 
     pub fn get(&self, name: &str) -> Option<Rc<Object>> {
-        match self.store.get(name) {
-            Some(obj) => Some(Rc::clone(obj)),
-            None => {
-                if let Some(outer) = &self.outer {
-                    return outer.borrow().get(name);
-                } else {
-                    None
-                }
-            }
-        }
+        self.store
+            .get(name)
+            .cloned()
+            .or_else(|| self.outer.as_ref()?.borrow().get(name))
     }
 
     pub fn set(&mut self, name: String, val: Rc<Object>) {

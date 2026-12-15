@@ -1,4 +1,4 @@
-use lexer::token::{Span, Token, TokenKind};
+use lexer::token::{Span, Token};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::fmt::Formatter;
@@ -45,7 +45,7 @@ impl Program {
 
 impl fmt::Display for Program {
     fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        write!(f, "{}", format_statements(&self.body))
+        write!(f, "{}", join_display(&self.body, ""))
     }
 }
 
@@ -79,12 +79,7 @@ impl fmt::Display for Statement {
                 identifier: id,
                 expr,
                 ..
-            }) => {
-                if let TokenKind::IDENTIFIER { name } = &id.kind {
-                    return write!(f, "let {} = {};", name, expr);
-                }
-                write!(f, "let {} = {};", id.kind, expr)
-            }
+            }) => write!(f, "let {} = {};", id.kind, expr),
             Statement::Return(ReturnStatement { argument, .. }) => {
                 write!(f, "return {};", argument)
             }
@@ -102,7 +97,7 @@ pub struct BlockStatement {
 
 impl fmt::Display for BlockStatement {
     fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        write!(f, "{}", format_statements(&self.body))
+        write!(f, "{}", join_display(&self.body, ""))
     }
 }
 
@@ -230,18 +225,17 @@ impl fmt::Display for Expression {
             }
             Expression::FUNCTION(FunctionDeclaration {
                 name, params, body, ..
-            }) => {
-                let func_params = params
-                    .iter()
-                    .map(|stmt| stmt.to_string())
-                    .collect::<Vec<String>>()
-                    .join(", ");
-                write!(f, "fn {}({}) {{ {} }}", name, func_params, body)
-            }
+            }) => write!(
+                f,
+                "fn {}({}) {{ {} }}",
+                name,
+                join_display(params, ", "),
+                body
+            ),
             Expression::FunctionCall(FunctionCall {
                 callee, arguments, ..
             }) => {
-                write!(f, "{}({})", callee, format_expressions(arguments))
+                write!(f, "{}({})", callee, join_display(arguments, ", "))
             }
             Expression::Index(Index { object, index, .. }) => {
                 write!(f, "({}[{}])", object, index)
@@ -296,7 +290,7 @@ impl fmt::Display for Literal {
             Literal::Integer(Integer { raw: i, .. }) => write!(f, "{}", i),
             Literal::Boolean(Boolean { raw: b, .. }) => write!(f, "{}", b),
             Literal::String(StringType { raw: s, .. }) => write!(f, "\"{}\"", s),
-            Literal::Array(Array { elements: e, .. }) => write!(f, "[{}]", format_expressions(e)),
+            Literal::Array(Array { elements: e, .. }) => write!(f, "[{}]", join_display(e, ", ")),
             Literal::Hash(Hash { elements: map, .. }) => {
                 let to_string = map
                     .iter()
@@ -310,18 +304,10 @@ impl fmt::Display for Literal {
     }
 }
 
-fn format_statements(statements: &[Statement]) -> String {
-    statements
+fn join_display<T: fmt::Display>(items: &[T], sep: &str) -> String {
+    items
         .iter()
-        .map(|stmt| stmt.to_string())
+        .map(ToString::to_string)
         .collect::<Vec<String>>()
-        .join("")
-}
-
-fn format_expressions(exprs: &[Expression]) -> String {
-    exprs
-        .iter()
-        .map(|stmt| stmt.to_string())
-        .collect::<Vec<String>>()
-        .join(", ")
+        .join(sep)
 }

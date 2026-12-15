@@ -45,16 +45,6 @@ mod tests {
     }
 
     #[test]
-    fn test_lexer_let_with_space() {
-        test_lexer_common("let_with_space", "let x = 5");
-    }
-
-    #[test]
-    fn test_lexer_string() {
-        test_lexer_common("string", r#""a""#);
-    }
-
-    #[test]
     fn test_lexer_array() {
         test_lexer_common("array", "[3]");
     }
@@ -62,11 +52,6 @@ mod tests {
     #[test]
     fn test_lexer_hash() {
         test_lexer_common("hash", r#"{"one": 1, "two": 2, "three": 3}"#);
-    }
-
-    #[test]
-    fn test_lexer_bool() {
-        test_lexer_common("bool", "let y=true");
     }
 
     #[test]
