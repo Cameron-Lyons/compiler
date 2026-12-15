@@ -184,6 +184,10 @@ pub struct VM {
 
 impl VM {
     pub fn new(bytecode: Bytecode) -> VM {
+        VM::new_with_global_store(bytecode, vec![Value::Null; GLOBAL_SIZE])
+    }
+
+    pub fn new_with_global_store(bytecode: Bytecode, globals: Vec<Value>) -> VM {
         let empty_frame = Frame::new(
             Closure {
                 func: Rc::from(object::CompiledFunction {
@@ -217,22 +221,16 @@ impl VM {
 
         VM {
             constants,
-            stack: (0..STACK_SIZE).map(|_| Value::Null).collect(),
+            stack: vec![Value::Null; STACK_SIZE],
             sp: 0,
-            globals: (0..GLOBAL_SIZE).map(|_| Value::Null).collect(),
+            globals,
             frames,
             frame_index: 1,
         }
     }
 
-    pub fn new_with_global_store(bytecode: Bytecode, globals: Vec<Value>) -> VM {
-        let mut vm = VM::new(bytecode);
-        vm.globals = globals;
-        vm
-    }
-
     pub fn run(&mut self) -> Result<(), VMError> {
-        while self.current_frame().ip < self.current_instruction_len() as i32 - 1 {
+        while self.current_frame().ip < self.current_frame().instructions().len() as i32 - 1 {
             self.current_frame().ip += 1;
             let opcode =
                 cast_u8_to_opcode(self.current_instruction_byte(0)).map_err(VMError::Opcode)?;
@@ -326,12 +324,12 @@ impl VM {
                     self.push(Value::Null)?;
                 }
                 Opcode::OpCall => {
-                    let num_args = self.read_u8_operand(1) as usize;
+                    let num_args = self.read_u8_operand(1);
                     self.current_frame().ip += 1;
                     self.execute_call(num_args)?;
                 }
                 Opcode::OpTailCall => {
-                    let num_args = self.read_u8_operand(1) as usize;
+                    let num_args = self.read_u8_operand(1);
                     self.current_frame().ip += 1;
                     let base = self.current_frame().base_pointer;
                     let num_locals = self.current_frame().closure.func.num_locals;
@@ -342,20 +340,20 @@ impl VM {
                     self.current_frame().ip = -1;
                 }
                 Opcode::OpSetLocal => {
-                    let local_index = self.read_u8_operand(1) as usize;
+                    let local_index = self.read_u8_operand(1);
                     self.current_frame().ip += 1;
                     let base = self.current_frame().base_pointer;
                     self.stack[base + local_index] = self.pop();
                 }
                 Opcode::OpGetLocal => {
-                    let local_index = self.read_u8_operand(1) as usize;
+                    let local_index = self.read_u8_operand(1);
                     self.current_frame().ip += 1;
                     let base = self.current_frame().base_pointer;
                     let val = self.stack[base + local_index].clone();
                     self.push(val)?;
                 }
                 Opcode::OpGetBuiltin => {
-                    let built_index = self.read_u8_operand(1) as usize;
+                    let built_index = self.read_u8_operand(1);
                     self.current_frame().ip += 1;
                     let definition = BUILT_INS
                         .get(built_index)
@@ -365,12 +363,12 @@ impl VM {
                 }
                 Opcode::OpClosure => {
                     let const_index = self.read_u16_operand(1);
-                    let num_free = self.read_u8_operand(3) as usize;
+                    let num_free = self.read_u8_operand(3);
                     self.current_frame().ip += 3;
                     self.push_closure(const_index, num_free)?;
                 }
                 Opcode::OpGetFree => {
-                    let free_index = self.read_u8_operand(1) as usize;
+                    let free_index = self.read_u8_operand(1);
                     self.current_frame().ip += 1;
                     let current_closure = self.current_frame().closure.clone();
                     let val = Value::from_object(current_closure.free[free_index].clone());
@@ -400,18 +398,12 @@ impl VM {
                 };
                 self.push(Value::Integer(result))
             }
-            (Value::Object(l), Value::Object(r)) => {
-                if let (Object::String(ls), Object::String(rs)) = (&**l, &**r)
-                    && opcode == Opcode::OpAdd
-                {
-                    let result = ls.to_string() + rs;
-                    return self.push(Value::Object(Rc::new(Object::String(result))));
-                }
-                Err(VMError::UnsupportedBinaryOperation {
-                    op: opcode,
-                    left: left.type_name(),
-                    right: right.type_name(),
-                })
+            (Value::Object(l), Value::Object(r))
+                if opcode == Opcode::OpAdd
+                    && let (Object::String(ls), Object::String(rs)) = (&**l, &**r) =>
+            {
+                let result = ls.to_string() + rs;
+                self.push(Value::Object(Rc::new(Object::String(result))))
             }
             _ => Err(VMError::UnsupportedBinaryOperation {
                 op: opcode,
@@ -508,18 +500,18 @@ impl VM {
     }
 
     fn execute_index_operation(&mut self, left: Value, index: Value) -> Result<(), VMError> {
-        match (&left, &index) {
-            (Value::Object(o), Value::Integer(i)) => match &**o {
-                Object::Array(arr) => self.execute_array_index(arr, *i),
-                Object::Hash(hash) => self.execute_hash_index(hash, index.into_rc_object()),
-                _ => Err(VMError::UnsupportedIndexOperator(left.type_name())),
-            },
-            (Value::Object(o), _) => match &**o {
-                Object::Hash(hash) => self.execute_hash_index(hash, index.into_rc_object()),
-                _ => Err(VMError::UnsupportedIndexOperator(left.type_name())),
-            },
-            _ => Err(VMError::UnsupportedIndexOperator(left.type_name())),
+        if let Value::Object(o) = &left {
+            match (&**o, &index) {
+                (Object::Array(arr), Value::Integer(i)) => {
+                    return self.execute_array_index(arr, *i);
+                }
+                (Object::Hash(hash), _) => {
+                    return self.execute_hash_index(hash, index.into_rc_object());
+                }
+                _ => {}
+            }
         }
+        Err(VMError::UnsupportedIndexOperator(left.type_name()))
     }
 
     fn execute_array_index(&mut self, array: &[Rc<Object>], index: i64) -> Result<(), VMError> {
@@ -565,14 +557,14 @@ impl VM {
 
     fn execute_call(&mut self, num_args: usize) -> Result<(), VMError> {
         let callee = self.stack[self.sp - 1 - num_args].clone();
-        match &callee {
-            Value::Object(o) => match &**o {
-                Object::ClosureObj(cf) => self.call_closure(cf.clone(), num_args),
-                Object::Builtin(bt) => self.call_builtin(*bt, num_args),
-                _ => Err(VMError::NotCallable(callee.type_name())),
-            },
-            _ => Err(VMError::NotCallable(callee.type_name())),
+        if let Value::Object(o) = &callee {
+            match &**o {
+                Object::ClosureObj(cf) => return self.call_closure(cf.clone(), num_args),
+                Object::Builtin(bt) => return self.call_builtin(*bt, num_args),
+                _ => {}
+            }
         }
+        Err(VMError::NotCallable(callee.type_name()))
     }
 
     fn call_closure(&mut self, cl: Closure, num_args: usize) -> Result<(), VMError> {
@@ -600,28 +592,21 @@ impl VM {
 
     fn push_closure(&mut self, const_index: usize, num_free: usize) -> Result<(), VMError> {
         let constant = self.constants[const_index].clone();
-        match &constant {
-            Value::Object(o) => match &**o {
-                Object::CompiledFunction(f) => {
-                    let mut free = Vec::with_capacity(num_free);
-                    for i in 0..num_free {
-                        free.push(self.stack[self.sp - num_free + i].into_rc_object());
-                    }
-                    self.sp -= num_free;
-                    let closure = Object::ClosureObj(Closure {
-                        func: f.clone(),
-                        free,
-                    });
-                    self.push(Value::Object(Rc::new(closure)))
-                }
-                _ => Err(VMError::ExpectedCompiledFunction(constant.type_name())),
-            },
-            _ => Err(VMError::ExpectedCompiledFunction(constant.type_name())),
+        if let Value::Object(o) = &constant
+            && let Object::CompiledFunction(f) = &**o
+        {
+            let free = self.stack[self.sp - num_free..self.sp]
+                .iter()
+                .map(Value::into_rc_object)
+                .collect();
+            self.sp -= num_free;
+            let closure = Object::ClosureObj(Closure {
+                func: Rc::clone(f),
+                free,
+            });
+            return self.push(Value::Object(Rc::new(closure)));
         }
-    }
-
-    fn current_instruction_len(&mut self) -> usize {
-        self.current_frame().instructions().len()
+        Err(VMError::ExpectedCompiledFunction(constant.type_name()))
     }
 
     fn current_instruction_byte(&mut self, offset: usize) -> u8 {
@@ -629,8 +614,8 @@ impl VM {
         self.current_frame().instructions()[ip + offset]
     }
 
-    fn read_u8_operand(&mut self, offset: usize) -> u8 {
-        self.current_instruction_byte(offset)
+    fn read_u8_operand(&mut self, offset: usize) -> usize {
+        self.current_instruction_byte(offset) as usize
     }
 
     fn read_u16_operand(&mut self, offset: usize) -> usize {

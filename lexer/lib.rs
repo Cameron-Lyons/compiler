@@ -24,15 +24,7 @@ impl<'a> Lexer<'a> {
     }
 
     fn read_char(&mut self) {
-        if self.read_position >= self.input.len() {
-            self.position = self.input.len();
-            self.read_position = self.input.len();
-            self.ch = None;
-            return;
-        }
-
-        let mut chars = self.input[self.read_position..].chars();
-        if let Some(ch) = chars.next() {
+        if let Some(ch) = self.peek_char() {
             self.position = self.read_position;
             self.read_position += ch.len_utf8();
             self.ch = Some(ch);
@@ -44,11 +36,7 @@ impl<'a> Lexer<'a> {
     }
 
     fn peek_char(&self) -> Option<char> {
-        if self.read_position >= self.input.len() {
-            None
-        } else {
-            self.input[self.read_position..].chars().next()
-        }
+        self.input.get(self.read_position..)?.chars().next()
     }
 
     pub fn next_token(&mut self) -> Token {
@@ -86,14 +74,14 @@ impl<'a> Lexer<'a> {
                 kind: TokenKind::EOF,
             },
             Some(ch) if is_letter(ch) => {
-                let (end, identifier) = self.read_identifier();
+                let (end, identifier) = self.read_while(is_letter);
                 Token {
                     span: Span { start, end },
                     kind: lookup_identifier(&identifier),
                 }
             }
-            Some(ch) if is_digit(ch) => {
-                let (end, raw_number) = self.read_number();
+            Some(ch) if ch.is_ascii_digit() => {
+                let (end, raw_number) = self.read_while(|c| c.is_ascii_digit());
                 let kind = match raw_number.parse() {
                     Ok(num) => TokenKind::INT(num),
                     Err(_) => TokenKind::ILLEGAL,
@@ -164,18 +152,9 @@ impl<'a> Lexer<'a> {
         }
     }
 
-    fn read_identifier(&mut self) -> (usize, String) {
+    fn read_while(&mut self, predicate: fn(char) -> bool) -> (usize, String) {
         let start = self.position;
-        while matches!(self.ch, Some(ch) if is_letter(ch)) {
-            self.read_char();
-        }
-
-        (self.position, self.input[start..self.position].to_string())
-    }
-
-    fn read_number(&mut self) -> (usize, String) {
-        let start = self.position;
-        while matches!(self.ch, Some(ch) if is_digit(ch)) {
+        while matches!(self.ch, Some(ch) if predicate(ch)) {
             self.read_char();
         }
 
@@ -224,8 +203,4 @@ impl<'a> Lexer<'a> {
 
 fn is_letter(c: char) -> bool {
     c.is_ascii_alphabetic() || c == '_'
-}
-
-fn is_digit(c: char) -> bool {
-    c.is_ascii_digit()
 }

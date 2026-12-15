@@ -10,9 +10,7 @@ use parser::parse;
 fn main() {
     let mut constants = vec![];
     let mut symbol_table = SymbolTable::new();
-    let mut globals: Vec<Value> = (0..compiler::vm::GLOBAL_SIZE)
-        .map(|_| Value::Null)
-        .collect();
+    let mut globals = vec![Value::Null; compiler::vm::GLOBAL_SIZE];
     loop {
         print!(">> ");
         io::stdout().flush().unwrap();

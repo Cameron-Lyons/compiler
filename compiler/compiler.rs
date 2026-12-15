@@ -87,29 +87,20 @@ impl Compiler {
     const PLACEHOLDER_ADDRESS: usize = 0;
 
     pub fn new() -> Self {
-        let main_scope = CompilationScope::default();
+        Self::new_with_state(SymbolTable::new(), vec![])
+    }
 
-        let symbol_table = SymbolTable::new();
+    pub fn new_with_state(symbol_table: SymbolTable, constants: Vec<Rc<Object>>) -> Self {
         for (key, value) in BUILT_INS.iter().enumerate() {
             symbol_table.define_builtin(key, value.0);
         }
 
         Compiler {
-            constants: vec![],
+            constants,
             symbol_table,
-            scopes: vec![main_scope],
+            scopes: vec![CompilationScope::default()],
             scope_index: 0,
         }
-    }
-
-    pub fn new_with_state(symbol_table: SymbolTable, constants: Vec<Rc<Object>>) -> Self {
-        let mut compiler = Self::new();
-        compiler.constants = constants;
-        compiler.symbol_table = symbol_table;
-        for (key, value) in BUILT_INS.iter().enumerate() {
-            compiler.symbol_table.define_builtin(key, value.0);
-        }
-        compiler
     }
 
     pub fn compile(&mut self, node: &Node) -> Result<Bytecode, CompileError> {
@@ -174,30 +165,22 @@ impl Compiler {
             }
             Expression::LITERAL(l) => match l {
                 Literal::Integer(i) => {
-                    let int = Object::Integer(i.raw);
-                    let operands = vec![self.add_constant(int)];
-                    self.emit(OpConst, &operands);
+                    let idx = self.add_constant(Object::Integer(i.raw));
+                    self.emit(OpConst, &[idx]);
                 }
-                Literal::Boolean(i) => {
-                    if i.raw {
-                        self.emit(OpTrue, &[]);
-                    } else {
-                        self.emit(OpFalse, &[]);
-                    }
-                }
+                Literal::Boolean(i) => self.emit_bool(i.raw),
                 Literal::String(s) => {
-                    let string_object = Object::String(s.raw.clone());
-                    let operands = vec![self.add_constant(string_object)];
-                    self.emit(OpConst, &operands);
+                    let idx = self.add_constant(Object::String(s.raw.clone()));
+                    self.emit(OpConst, &[idx]);
                 }
                 Literal::Array(array) => {
-                    for element in array.elements.iter() {
+                    for element in &array.elements {
                         self.compile_expr(element)?;
                     }
                     self.emit(OpArray, &[array.elements.len()]);
                 }
                 Literal::Hash(hash) => {
-                    for (key, value) in hash.elements.iter() {
+                    for (key, value) in &hash.elements {
                         self.compile_expr(key)?;
                         self.compile_expr(value)?;
                     }
@@ -205,8 +188,8 @@ impl Compiler {
                 }
             },
             Expression::PREFIX(prefix) => {
-                if let Some(folded) = self.try_constant_fold_prefix(prefix) {
-                    return folded;
+                if self.try_constant_fold_prefix(prefix) {
+                    return Ok(());
                 }
                 self.compile_expr(&prefix.operand)?;
                 match prefix.op.kind {
@@ -224,45 +207,49 @@ impl Compiler {
                 }
             }
             Expression::INFIX(infix) => {
-                if let Some(folded) = self.try_constant_fold_infix(infix) {
-                    return folded;
+                if self.try_constant_fold_infix(infix) {
+                    return Ok(());
                 }
 
-                if infix.op.kind == TokenKind::LT {
-                    self.compile_expr(&infix.right)?;
-                    self.compile_expr(&infix.left)?;
-                    self.emit(Opcode::OpGreaterThan, &[]);
-                    return Ok(());
-                }
-                if infix.op.kind == TokenKind::LTE {
-                    self.compile_expr(&infix.left)?;
-                    self.compile_expr(&infix.right)?;
-                    self.emit(Opcode::OpGreaterThan, &[]);
-                    self.emit(OpBang, &[]);
-                    return Ok(());
-                }
-                if infix.op.kind == TokenKind::GTE {
-                    self.compile_expr(&infix.right)?;
-                    self.compile_expr(&infix.left)?;
-                    self.emit(Opcode::OpGreaterThan, &[]);
-                    self.emit(OpBang, &[]);
-                    return Ok(());
-                }
-                self.compile_expr(&infix.left)?;
-                self.compile_expr(&infix.right)?;
                 match infix.op.kind {
-                    TokenKind::PLUS => self.emit(OpAdd, &[]),
-                    TokenKind::MINUS => self.emit(OpSub, &[]),
-                    TokenKind::ASTERISK => self.emit(OpMul, &[]),
-                    TokenKind::SLASH => self.emit(OpDiv, &[]),
-                    TokenKind::PERCENT => self.emit(Opcode::OpModulo, &[]),
-                    TokenKind::GT => self.emit(Opcode::OpGreaterThan, &[]),
-                    TokenKind::EQ => self.emit(Opcode::OpEqual, &[]),
-                    TokenKind::NotEq => self.emit(Opcode::OpNotEqual, &[]),
-                    _ => {
-                        return Err(CompileError::UnexpectedInfixOperator(infix.op.kind.clone()));
+                    TokenKind::LT => {
+                        self.compile_expr(&infix.right)?;
+                        self.compile_expr(&infix.left)?;
+                        self.emit(Opcode::OpGreaterThan, &[]);
                     }
-                };
+                    TokenKind::LTE => {
+                        self.compile_expr(&infix.left)?;
+                        self.compile_expr(&infix.right)?;
+                        self.emit(Opcode::OpGreaterThan, &[]);
+                        self.emit(OpBang, &[]);
+                    }
+                    TokenKind::GTE => {
+                        self.compile_expr(&infix.right)?;
+                        self.compile_expr(&infix.left)?;
+                        self.emit(Opcode::OpGreaterThan, &[]);
+                        self.emit(OpBang, &[]);
+                    }
+                    _ => {
+                        self.compile_expr(&infix.left)?;
+                        self.compile_expr(&infix.right)?;
+                        let op = match infix.op.kind {
+                            TokenKind::PLUS => OpAdd,
+                            TokenKind::MINUS => OpSub,
+                            TokenKind::ASTERISK => OpMul,
+                            TokenKind::SLASH => OpDiv,
+                            TokenKind::PERCENT => Opcode::OpModulo,
+                            TokenKind::GT => Opcode::OpGreaterThan,
+                            TokenKind::EQ => Opcode::OpEqual,
+                            TokenKind::NotEq => Opcode::OpNotEqual,
+                            _ => {
+                                return Err(CompileError::UnexpectedInfixOperator(
+                                    infix.op.kind.clone(),
+                                ));
+                            }
+                        };
+                        self.emit(op, &[]);
+                    }
+                }
             }
             Expression::IF(if_node) => {
                 self.compile_expr(&if_node.condition)?;
@@ -326,7 +313,7 @@ impl Compiler {
                     self.emit(OpReturn, &[]);
                 }
                 let num_locals = self.symbol_table.num_definitions();
-                let free_symbols = self.symbol_table.free_symbols().to_vec();
+                let free_symbols = self.symbol_table.free_symbols();
                 let instructions = self.leave_scope()?;
                 for symbol in &free_symbols {
                     self.load_symbol(symbol);
@@ -338,11 +325,8 @@ impl Compiler {
                     num_parameters: f.params.len(),
                 });
 
-                let operands = vec![
-                    self.add_constant(Object::CompiledFunction(compiled_function)),
-                    free_symbols.len(),
-                ];
-                self.emit(OpClosure, &operands);
+                let fn_index = self.add_constant(Object::CompiledFunction(compiled_function));
+                self.emit(OpClosure, &[fn_index, free_symbols.len()]);
             }
             Expression::FunctionCall(fc) => {
                 self.compile_expr(&fc.callee)?;
@@ -492,79 +476,64 @@ impl Compiler {
         false
     }
 
-    fn try_constant_fold_prefix(
-        &mut self,
-        prefix: &parser::ast::UnaryExpression,
-    ) -> Option<Result<(), CompileError>> {
+    fn emit_bool(&mut self, value: bool) {
+        self.emit(if value { OpTrue } else { OpFalse }, &[]);
+    }
+
+    fn try_constant_fold_prefix(&mut self, prefix: &parser::ast::UnaryExpression) -> bool {
         if prefix.op.kind == TokenKind::MINUS
             && let Expression::LITERAL(Literal::Integer(Integer { raw, .. })) = &*prefix.operand
         {
-            let result = Object::Integer(-*raw);
-            let idx = self.add_constant(result);
+            let idx = self.add_constant(Object::Integer(-*raw));
             self.emit(OpConst, &[idx]);
-            return Some(Ok(()));
+            return true;
         }
         if prefix.op.kind == TokenKind::BANG
             && let Expression::LITERAL(Literal::Boolean(b)) = &*prefix.operand
         {
-            if b.raw {
-                self.emit(OpFalse, &[]);
-            } else {
-                self.emit(OpTrue, &[]);
-            }
-            return Some(Ok(()));
+            self.emit_bool(!b.raw);
+            return true;
         }
-        None
+        false
     }
 
-    fn try_constant_fold_infix(
-        &mut self,
-        infix: &parser::ast::BinaryExpression,
-    ) -> Option<Result<(), CompileError>> {
-        if let (
+    fn try_constant_fold_infix(&mut self, infix: &parser::ast::BinaryExpression) -> bool {
+        let (
             Expression::LITERAL(Literal::Integer(Integer { raw: left, .. })),
             Expression::LITERAL(Literal::Integer(Integer { raw: right, .. })),
         ) = (&*infix.left, &*infix.right)
-        {
-            let result = match infix.op.kind {
-                TokenKind::PLUS => Object::Integer(left + right),
-                TokenKind::MINUS => Object::Integer(left - right),
-                TokenKind::ASTERISK => Object::Integer(left * right),
-                TokenKind::SLASH => {
-                    if *right == 0 {
-                        return None;
-                    }
-                    Object::Integer(left / right)
-                }
-                TokenKind::PERCENT => {
-                    if *right == 0 {
-                        return None;
-                    }
-                    Object::Integer(left % right)
-                }
-                TokenKind::GT => Object::Boolean(left > right),
-                TokenKind::LT => Object::Boolean(left < right),
-                TokenKind::GTE => Object::Boolean(left >= right),
-                TokenKind::LTE => Object::Boolean(left <= right),
-                TokenKind::EQ => Object::Boolean(left == right),
-                TokenKind::NotEq => Object::Boolean(left != right),
-                _ => return None,
-            };
-            match result {
-                Object::Integer(_) => {
-                    let idx = self.add_constant(result);
-                    self.emit(OpConst, &[idx]);
-                }
-                Object::Boolean(true) => {
-                    self.emit(OpTrue, &[]);
-                }
-                Object::Boolean(false) => {
-                    self.emit(OpFalse, &[]);
-                }
-                _ => unreachable!(),
-            }
-            return Some(Ok(()));
+        else {
+            return false;
+        };
+
+        let int_result = match infix.op.kind {
+            TokenKind::PLUS => Some(left + right),
+            TokenKind::MINUS => Some(left - right),
+            TokenKind::ASTERISK => Some(left * right),
+            TokenKind::SLASH if *right != 0 => Some(left / right),
+            TokenKind::PERCENT if *right != 0 => Some(left % right),
+            _ => None,
+        };
+        if let Some(value) = int_result {
+            let idx = self.add_constant(Object::Integer(value));
+            self.emit(OpConst, &[idx]);
+            return true;
         }
-        None
+
+        let bool_result = match infix.op.kind {
+            TokenKind::GT => Some(left > right),
+            TokenKind::LT => Some(left < right),
+            TokenKind::GTE => Some(left >= right),
+            TokenKind::LTE => Some(left <= right),
+            TokenKind::EQ => Some(left == right),
+            TokenKind::NotEq => Some(left != right),
+            _ => None,
+        };
+        if let Some(value) = bool_result {
+            self.emit_bool(value);
+            return true;
+        }
+
+        false
     }
 }

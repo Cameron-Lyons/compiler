@@ -19,16 +19,14 @@ pub fn eval(node: Node, env: &Env) -> Result<Rc<Object>, EvalError> {
     }
 }
 
-fn eval_block_statements(statements: &Vec<Statement>, env: &Env) -> Result<Rc<Object>, EvalError> {
+fn eval_block_statements(statements: &[Statement], env: &Env) -> Result<Rc<Object>, EvalError> {
     let mut result = Rc::new(Object::Null);
     for statement in statements {
-        let val = eval_statement(statement, &Rc::clone(env))?;
-        match *val {
-            Object::ReturnValue(_) => return Ok(val),
-            _ => {
-                result = val;
-            }
+        let val = eval_statement(statement, env)?;
+        if matches!(*val, Object::ReturnValue(_)) {
+            return Ok(val);
         }
+        result = val;
     }
 
     Ok(result)
@@ -46,10 +44,9 @@ fn eval_statement(statement: &Statement, env: &Env) -> Result<Rc<Object>, EvalEr
             expr,
             ..
         }) => {
-            let val = eval_expression(expr, &Rc::clone(env))?;
-            let obj: Rc<Object> = Rc::clone(&val);
+            let val = eval_expression(expr, env)?;
             if let TokenKind::IDENTIFIER { name } = &id.kind {
-                env.borrow_mut().set(name.clone(), obj);
+                env.borrow_mut().set(name.clone(), val);
             }
             Ok(Rc::new(Object::Null))
         }
@@ -66,14 +63,14 @@ fn eval_expression(expression: &Expression, env: &Env) -> Result<Rc<Object>, Eva
         Expression::PREFIX(UnaryExpression {
             op, operand: expr, ..
         }) => {
-            let right = eval_expression(expr, &Rc::clone(env))?;
+            let right = eval_expression(expr, env)?;
             eval_prefix(op, &right)
         }
         Expression::INFIX(BinaryExpression {
             op, left, right, ..
         }) => {
-            let left = eval_expression(left, &Rc::clone(env))?;
-            let right = eval_expression(right, &Rc::clone(env))?;
+            let left = eval_expression(left, env)?;
+            let right = eval_expression(right, env)?;
             eval_infix(op, &left, &right)
         }
         Expression::IF(IF {
@@ -82,12 +79,12 @@ fn eval_expression(expression: &Expression, env: &Env) -> Result<Rc<Object>, Eva
             alternate,
             ..
         }) => {
-            let condition = eval_expression(condition, &Rc::clone(env))?;
+            let condition = eval_expression(condition, env)?;
             if is_truthy(&condition) {
-                eval_block_statements(&(consequent.body), env)
+                eval_block_statements(&consequent.body, env)
             } else {
                 match alternate {
-                    Some(alt) => eval_block_statements(&(alt.body), env),
+                    Some(alt) => eval_block_statements(&alt.body, env),
                     None => Ok(Rc::new(Object::Null)),
                 }
             }
@@ -97,7 +94,7 @@ fn eval_expression(expression: &Expression, env: &Env) -> Result<Rc<Object>, Eva
         }) => {
             let mut result: Rc<Object> = Rc::new(Object::Null);
             loop {
-                let cond = eval_expression(condition, &Rc::clone(env))?;
+                let cond = eval_expression(condition, env)?;
                 if !is_truthy(&cond) {
                     break;
                 }
@@ -115,7 +112,7 @@ fn eval_expression(expression: &Expression, env: &Env) -> Result<Rc<Object>, Eva
         Expression::FunctionCall(FunctionCall {
             callee, arguments, ..
         }) => {
-            let func = eval_expression(callee, &Rc::clone(env))?;
+            let func = eval_expression(callee, env)?;
             let args = eval_expressions(arguments, env)?;
             apply_function(&func, &args)
         }
@@ -124,7 +121,7 @@ fn eval_expression(expression: &Expression, env: &Env) -> Result<Rc<Object>, Eva
             index,
             ..
         }) => {
-            let literal = eval_expression(left, &Rc::clone(env))?;
+            let literal = eval_expression(left, env)?;
             let index = eval_expression(index, env)?;
             eval_index_expression(&literal, &index)
         }
@@ -133,16 +130,16 @@ fn eval_expression(expression: &Expression, env: &Env) -> Result<Rc<Object>, Eva
 
 fn eval_index_expression(left: &Rc<Object>, index: &Rc<Object>) -> Result<Rc<Object>, EvalError> {
     match (&**left, &**index) {
-        (Object::Array(arr), Object::Integer(idx)) => match arr.get(*idx as usize) {
-            Some(obj) => Ok(Rc::clone(obj)),
-            None => Ok(Rc::new(Object::Null)),
-        },
+        (Object::Array(arr), Object::Integer(idx)) => Ok(arr
+            .get(*idx as usize)
+            .cloned()
+            .unwrap_or_else(|| Rc::new(Object::Null))),
         (Object::Hash(map), key) => {
             let hash_key = HashKey::try_from(key).map_err(|()| EvalError::InvalidHashKey)?;
-            match map.get(&hash_key) {
-                Some(obj) => Ok(Rc::clone(obj)),
-                None => Ok(Rc::new(Object::Null)),
-            }
+            Ok(map
+                .get(&hash_key)
+                .cloned()
+                .unwrap_or_else(|| Rc::new(Object::Null)))
         }
         _ => Err(EvalError::UnsupportedIndexOperator(left.to_string())),
     }
@@ -159,67 +156,47 @@ fn apply_function(function: &Rc<Object>, args: &[Rc<Object>]) -> Result<Rc<Objec
             }
 
             let mut env = Environment::new_enclosed_environment(env);
-
-            params.iter().enumerate().for_each(|(i, param)| {
-                env.set(param.name.clone(), args[i].clone());
-            });
+            for (param, arg) in params.iter().zip(args) {
+                env.set(param.name.clone(), Rc::clone(arg));
+            }
 
             let evaluated = eval_block_statements(&body.body, &Rc::new(RefCell::new(env)))?;
-            unwrap_return(evaluated)
+            Ok(match &*evaluated {
+                Object::ReturnValue(val) => Rc::clone(val),
+                _ => evaluated,
+            })
         }
         Object::Builtin(b) => Ok(b(args.to_vec())),
         f => Err(EvalError::NotFunction(f.to_string())),
     }
 }
 
-fn unwrap_return(obj: Rc<Object>) -> Result<Rc<Object>, EvalError> {
-    if let Object::ReturnValue(val) = &*obj {
-        Ok(Rc::clone(val))
-    } else {
-        Ok(obj)
-    }
-}
-
-fn eval_expressions(exprs: &Vec<Expression>, env: &Env) -> Result<Vec<Rc<Object>>, EvalError> {
-    let mut list = Vec::new();
-    for expr in exprs {
-        let val = eval_expression(expr, &Rc::clone(env))?;
-        list.push(val);
-    }
-
-    Ok(list)
+fn eval_expressions(exprs: &[Expression], env: &Env) -> Result<Vec<Rc<Object>>, EvalError> {
+    exprs
+        .iter()
+        .map(|expr| eval_expression(expr, env))
+        .collect()
 }
 
 fn eval_identifier(identifier: &str, env: &Env) -> Result<Rc<Object>, EvalError> {
-    match env.borrow().get(identifier) {
-        Some(obj) => Ok(obj.clone()),
-        None => match BUILT_INS.iter().find(|&&b| b.0 == identifier) {
-            Some(obj) => Ok(Rc::new(Object::Builtin(obj.1))),
-            None => Err(EvalError::UnknownIdentifier(identifier.to_string())),
-        },
+    if let Some(obj) = env.borrow().get(identifier) {
+        return Ok(obj);
     }
+    BUILT_INS
+        .iter()
+        .find(|&&b| b.0 == identifier)
+        .map(|obj| Rc::new(Object::Builtin(obj.1)))
+        .ok_or_else(|| EvalError::UnknownIdentifier(identifier.to_string()))
 }
 
 fn eval_prefix(op: &Token, right: &Object) -> Result<Rc<Object>, EvalError> {
     match op.kind {
-        TokenKind::BANG => eval_prefix_bang(right),
-        TokenKind::MINUS => eval_prefix_minus(right),
+        TokenKind::BANG => Ok(Rc::new(Object::Boolean(!is_truthy(right)))),
+        TokenKind::MINUS => match *right {
+            Object::Integer(i) => Ok(Rc::from(Object::Integer(-i))),
+            _ => Err(EvalError::CannotApplyPrefixMinus(right.to_string())),
+        },
         _ => Err(EvalError::UnknownPrefixOperator(op.kind.clone())),
-    }
-}
-
-fn eval_prefix_bang(expr: &Object) -> Result<Rc<Object>, EvalError> {
-    match *expr {
-        Object::Null => Ok(Rc::new(Object::Boolean(true))),
-        Object::Boolean(b) => Ok(Rc::new(Object::Boolean(!b))),
-        _ => Ok(Rc::new(Object::Boolean(false))),
-    }
-}
-
-fn eval_prefix_minus(expr: &Object) -> Result<Rc<Object>, EvalError> {
-    match *expr {
-        Object::Integer(i) => Ok(Rc::from(Object::Integer(-i))),
-        _ => Err(EvalError::CannotApplyPrefixMinus(expr.to_string())),
     }
 }
 
@@ -227,9 +204,7 @@ fn eval_infix(op: &Token, left: &Object, right: &Object) -> Result<Rc<Object>, E
     match (left, right) {
         (Object::Integer(left), Object::Integer(right)) => eval_integer_infix(op, *left, *right),
         (Object::Boolean(left), Object::Boolean(right)) => eval_boolean_infix(op, *left, *right),
-        (Object::String(left), Object::String(right)) => {
-            eval_string_infix(op, left.to_string(), right.to_string())
-        }
+        (Object::String(left), Object::String(right)) => eval_string_infix(op, left, right),
         _ => Err(EvalError::InfixTypeMismatch {
             op: op.kind.clone(),
             left: left.to_string(),
@@ -267,7 +242,7 @@ fn eval_boolean_infix(op: &Token, left: bool, right: bool) -> Result<Rc<Object>,
     Ok(Rc::from(result))
 }
 
-fn eval_string_infix(op: &Token, left: String, right: String) -> Result<Rc<Object>, EvalError> {
+fn eval_string_infix(op: &Token, left: &str, right: &str) -> Result<Rc<Object>, EvalError> {
     let result = match &op.kind {
         TokenKind::EQ => Object::Boolean(left == right),
         TokenKind::NotEq => Object::Boolean(left != right),

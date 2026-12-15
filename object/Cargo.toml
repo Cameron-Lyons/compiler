@@ -9,6 +9,3 @@ path= "object.rs"
 
 [dependencies]
 monkey-parser = { path = "../parser"}
-
-[dev-dependencies]
-insta = { workspace = true }
